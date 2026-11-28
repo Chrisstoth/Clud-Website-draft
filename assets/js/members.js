@@ -436,11 +436,22 @@ function homeBadges(it,slides){
 function galaLinkBadge(it){
   if(it.type==="news"&&it.sourceMeetId){
     const g=articleMeet(it);
-    return g?`<div class="feed-badges"><span class="feed-badge gala">🏊 Gala story · for entries, dates or notes, edit the gala “${esc(g.title)}”</span></div>`:"";
+    return g?`<div class="feed-badges"><span class="feed-badge gala">🏊 Gala story · ${session.role.feedTypes.includes(g.type)?"Edit opens":"entries, dates and notes are changed on"} the gala “${esc(g.title)}”</span></div>`:"";
   }
   if(isMeet(it)&&DB.feed.some(x=>x.sourceMeetId===it.id))
     return `<div class="feed-badges"><span class="feed-badge gala">📰 Has a news story · update it from this gala's Edit form</span></div>`;
   return "";
+}
+/* Open a Club Feed item's edit form from anywhere -- the list redrawn with no filter and Past
+   opened, so its row is there to open in. */
+const GALA_EDIT_TIP="This is the gala. Change its details here. To add an update to its story, tick “Update the article” near the bottom";
+function openFeedEdit(itemId,tip){
+  feedFilter={type:"",tag:""};pastOpen=true;editingId=null;
+  renderAdminShell();
+  if(!document.getElementById("editSlot-"+itemId))return toast("Couldn't find that in your list");
+  showForm("feed",itemId);
+  document.querySelector(`[data-item-block="${itemId}"]`)?.scrollIntoView({behavior:"smooth",block:"start"});
+  if(tip)toast(tip);
 }
 /* The slideshow at the top of the Club Feed: the slides on the homepage now, in order, then the
    next few in line. Every new post goes to the top; 📌 keeps one at the front until it's unpinned;
@@ -810,6 +821,11 @@ function renderAdminSection(){
     const ed=e.target.closest("[data-edit]"),del=e.target.closest("[data-del]");
     if(ed){
       const clickedId=+ed.dataset.edit,wasOpen=editingId===clickedId;
+      /* A gala's story: Edit goes to the gala, where its facts live and the story's updates are
+         written. (The gala form has a button for fixing the story's own wording.) */
+      const story=sec==="feed"&&!wasOpen?DB.feed.find(x=>x.id===clickedId&&x.type==="news"):null;
+      const gala=story?articleMeet(story):null;
+      if(gala&&role.feedTypes.includes(gala.type)){openFeedEdit(gala.id,GALA_EDIT_TIP);return;}
       document.querySelectorAll(".edit-slot").forEach(s=>s.innerHTML="");
       $("#formSlot").innerHTML="";
       editingId=null;
@@ -1278,7 +1294,7 @@ function showForm(sec,id,forcedType,tpl){
         <select name="${f.k}"${ready?"":" disabled"}>${opts.map(([v,l])=>`<option value="${v}" ${(it[f.k]||"")===v?"selected":""}>${esc(l)}</option>`).join("")}</select></label>
       <div class="f">
         ${ready?"":`<p class="hint" style="margin:0;color:var(--warn)">This setting and the racing days below need a one-off database update (migration 021) before they can be saved. Everything else on this form saves as normal.</p>`}
-        <p class="hint" style="margin:0">On the new homepage, a gala that's on today gets a panel at the top with its venue, notes and links. Automatic picks the style for you.</p>
+        <p class="hint" style="margin:0">On the homepage, a gala that's on today gets a panel at the top with its venue, the live results and live stream buttons (while it's on), and one “Gala details” button to its card on Open Meets. Its notes aren't shown there. Automatic picks the style for you.</p>
         <p class="tag-group-label">Racing days</p>
         <div class="squad-picks" id="raceDayPicks" role="group" aria-label="Racing days"></div>
         <p class="hint" style="margin:0">Only needed when the dates above include days with no racing, like a championship over three weekends. Tick the racing days and the homepage panel and live results button show only on those days. Leave them all unticked if every day is a racing day.</p>
@@ -1298,8 +1314,9 @@ function showForm(sec,id,forcedType,tpl){
           <label class="f">Summary (shown in the news list and on the homepage)<textarea id="meetArticleBlurb" rows="2">${esc(story.blurb||"")}</textarea></label>
           <label class="f">What's changed (optional — added at the top of the article as "Update, ${fmtDate(isoToday())}: …")<textarea id="meetArticleNote" rows="3" placeholder="e.g. The warm-up times and programme are now out — see the meet documents."></textarea></label>
           <button type="button" class="btn small ghost" id="meetArticleRedraft" style="justify-self:start">Redraft the headline and summary from the gala</button>
-          <p class="hint" style="margin:0">The rest of the article stays as it is — to rewrite it, edit it in Club News.</p>
-        </div></div>`;
+          <p class="hint" style="margin:0">The rest of the article stays as it is.</p>
+        </div>
+        ${session.role.feedTypes.includes("news")?`<button type="button" class="btn small ghost" data-open-story="${story.id}" style="justify-self:start">Fix the story's own wording or photos instead</button>`:""}</div>`;
       /* Stories in Club News not yet tied to a gala, newest first, for "link an article". */
       const loose=DB.feed.filter(x=>x.type==="news"&&!x.sourceMeetId&&!isDraft(x)).sort((a,b)=>(b.bumpedAt||b.createdAt||"")<(a.bumpedAt||a.createdAt||"")?-1:1).slice(0,40);
       return `<div class="f meet-article"><p class="tag-group-label">${f.label}</p>
@@ -1423,14 +1440,9 @@ function showForm(sec,id,forcedType,tpl){
   formTarget.scrollIntoView({behavior:"smooth",block:"nearest"});
   /* Close the story and open its gala instead: redraw the list with no filter and Past opened,
      so the gala's row is there to open in. */
-  $("#editGalaInstead")?.addEventListener("click",()=>{
-    feedFilter={type:"",tag:""};pastOpen=true;editingId=null;
-    renderAdminShell();
-    if(!document.getElementById("editSlot-"+storyGala.id))return toast("Couldn't find that gala in your list");
-    showForm("feed",storyGala.id);
-    document.querySelector(`[data-item-block="${storyGala.id}"]`)?.scrollIntoView({behavior:"smooth",block:"start"});
-    toast("Change the gala here. To add an update to its story, tick “Update the article” near the bottom");
-  });
+  $("#editGalaInstead")?.addEventListener("click",()=>openFeedEdit(storyGala.id,GALA_EDIT_TIP));
+  /* and the other way: the gala form's "change the story's own wording" opens the story itself */
+  formTarget.querySelector("[data-open-story]")?.addEventListener("click",e=>openFeedEdit(+e.currentTarget.dataset.openStory));
   const pickedTags=()=>[...formTarget.querySelectorAll("[data-tagpick]:checked")].map(i=>i.value);
   /* "+ Add tag" makes a new club tag on the spot and ticks it, so nobody has to leave a half-written
      story to go to News Tags first. It goes live straight away (it's only a name). */

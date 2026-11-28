@@ -96,7 +96,8 @@ function renderMeets(){
         <div class="venue">${esc(m.venue||"Venue TBC")}${m.poolType?` · ${esc(m.poolType)}`:""} · ${dates}</div>
         ${m.license?`<div style="font-size:.82rem;color:var(--muted);margin-top:2px">Licence ${esc(m.license)}</div>`:""}
         ${m.notes&&!done?`<p style="margin-top:10px;font-size:.94rem;color:var(--body2)">${esc(m.notes)}</p>`:""}
-        ${m.closing&&m.status==="open"&&!done?`<div class="closing">Entries close <strong>${fmtDate(m.closing)}</strong></div>`:""}
+        ${m.closing&&m.status==="open"&&!done?(()=>{const s=meetEntryState(m);const left=s&&s.kind==="soon"?(s.days===0?"today — last day to enter":s.days===1?"tomorrow":`in ${s.days} days`):"";
+          return `<div class="closing">Entries close <strong>${fmtDate(m.closing)}</strong>${left?` <span class="closing-soon">· ${left}</span>`:""}</div>`;})():""}
         ${story?`<a class="meet-story" href="article?id=${esc(story.id)}">📰 ${esc(story.title)} — read the news story</a>`:""}
         ${extraLinks?`<details class="info" style="margin-top:12px"><summary>Meet documents &amp; links</summary><div class="body">${extraLinks}</div></details>`:""}
       </div>
@@ -130,12 +131,14 @@ function renderMeets(){
   const isHome=isHomeVenue;
   const clubUpcoming=upcoming.filter(m=>m.type==="meet");
   const next=clubUpcoming.find(isHome)||clubUpcoming[0]||upcomingOpen[0];
+  /* the closing date only while entries are still open -- not "entries close 21 Nov" on race day */
+  const nextState=next?meetEntryState(next):null,nextOpen=!!nextState&&(nextState.kind==="open"||nextState.kind==="soon");
   $("#nextMeetCard").classList.toggle("tap-card",!!next);
   $("#nextMeetCard").innerHTML=next?`
     <p class="eyebrow">Next ${isHome(next)?"Basildon ":""}meet</p>
     <h3>${esc(next.title)}</h3>
-    <div class="meta"><div class="nm-venue">${esc(next.venue)}</div><div>${fmtDate(next.start)}${next.closing?`<span class="nm-closing"> · entries close ${fmtDate(next.closing)}</span>`:""}</div></div>
-    <div class="nm-cta">${cardLink('href="open-meets"','<span class="btn small">Details<span class="nm-long"> &amp; entry pack</span></span>')}</div>`
+    <div class="meta"><div class="nm-venue">${esc(next.venue)}</div><div>${fmtDate(next.start)}${nextOpen&&next.closing?`<span class="nm-closing"> · entries close ${fmtDate(next.closing)}</span>`:""}</div></div>
+    <div class="nm-cta">${cardLink(`href="open-meets#meet-${esc(next.id)}"`,`<span class="btn small">${nextOpen?'Details<span class="nm-long"> &amp; entry pack</span>':"Gala details"}</span>`)}</div>`
     :`<p class="eyebrow">Next Basildon meet</p><h3>Dates coming soon</h3>
     <div class="meta"><div>The next season's meets will be published here once confirmed.</div></div>`;
 }
@@ -748,7 +751,8 @@ function newsCard(n,featured,onCal){
   const about=n.start>posted?` · About ${fmtDate(n.start)}`:"";
   const pin=heroPinned(n)?`<span class="news-mark pin">📌 Pinned</span>`:"";
   const mine=followedStory(n)?`<span class="news-mark mine">For you</span>${unreadStory(n)?`<span class="news-mark new">New</span>`:""}`:"";
-  const marks=pin||mine?`<p class="news-marks">${pin}${mine}</p>`:"";
+  const entry=storyEntryMarkHtml(n,"news-mark");
+  const marks=pin||mine||entry?`<p class="news-marks">${entry}${pin}${mine}</p>`:"";
   return `<article class="card news-card tap-card${featured?" is-latest":""}${followedStory(n)?" is-mine":""}">${thumb}${marks}<p class="eyebrow">${esc(storyTopicLabel(n))}</p>
     <h3 style="font-size:1.05rem;margin-top:6px">${esc(n.title)}</h3>
     <p class="news-date"><time datetime="${esc(posted)}">${fmtDate(posted)}</time>${about}${forWho?` · For ${esc(forWho)}`:""}</p>
@@ -916,7 +920,7 @@ function renderHeroFeed(){
     <div class="hero-slide" style="background:${wide.length||narrow.length?"#101014":HERO_SLIDE_BG[i%HERO_SLIDE_BG.length]}">
       ${media}
       <div class="hero-news-card tap-card${heroCardClasses(it.heroCard)}">
-        <p class="eyebrow">${esc(c.tag)}</p>
+        <p class="eyebrow">${esc(c.tag)}${storyEntryMarkHtml(it,"hero-entry")}</p>
         <h3>${esc(c.title)}</h3>
         <p>${esc(c.blurb)}</p>
         ${cardLink(c.linkAttrs,"Read more →")}
@@ -1408,6 +1412,13 @@ function pulseActions(it){
   const add=(href,label,o={})=>{const h=pulseHref(href);if(h&&label)out.push({href:h,label,...o});};
   if(meetLive(it))add(it.liveUrl,"Live results",{live:true,ext:true});
   if(meetStreaming(it))add(it.streamUrl,"Watch live stream",{stream:true,ext:true});
+  /* A gala on the day: only what's live, then one way to everything else -- its own card on Open
+     Meets, which already has the documents, entries, tickets and getting there. One place to keep
+     up to date, and every race day looks the same. */
+  if(isMeet(it)){
+    add(it.demo?"#demo":`open-meets#meet-${it.id}`,"Gala details");
+    return out;
+  }
   const docs=(it.docLinks||[]).filter(l=>l&&pulseHref(l.url));
   docs.slice(0,3).forEach(l=>add(l.url,l.label||l.text||"Meet document"));
   if(it.leagueUrl)add(it.leagueUrl,"League information",{ext:true});
@@ -1450,7 +1461,8 @@ function pulseEventPanel(it,alsoToday,idx=0){
   const day=eventDayLabel(it);
   const dayText=day==="Today"?(meet?"Racing today":"Today"):day==="Under way"?`Under way · ${fmtDate(it.start)} – ${fmtDate(it.end)}`:day;
   const where=[it.venue?`${dayText} at ${it.venue}`:dayText,it.poolType||""].filter(Boolean).join(" · ");
-  const note=meet?it.notes:it.blurb;
+  /* a gala's notes are written for before the day ("entries now open…"), so on the day it has none */
+  const note=meet?"":it.blurb;
   const actions=pulseActions(it);
   const also=alsoToday.length?`<p class="pulse-also"><span>Also today:</span> ${alsoToday.map(x=>`<a ${pulseLinkAttrs(x)}>${esc(x.title)}</a>`).join(", ")}</p>`:"";
   const tid="pulseEventTitle"+(idx||"");
@@ -1640,6 +1652,18 @@ function startHomeDemo(key){
 }
 /* A tab left open overnight (or a phone woken the next morning) shouldn't still show yesterday. */
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&pulseDay&&pulseDay!==isoToday())safely(renderClubPulse);});
+/* The same goes for entries: when the date ticks over (checked each minute, and when the tab comes
+   back), galas past their closing date close and everything showing entry status is redrawn --
+   gala cards, gala stories and their cards -- so "Entries open" never outlives the deadline. */
+let entriesDay=null;
+function checkEntriesDay(){
+  if(!entriesDay||document.hidden||entriesDay===isoToday())return;
+  entriesDay=isoToday();
+  DB.feed.forEach(it=>{if(isMeet(it))autoCloseEntries(it);});
+  [renderMeets,renderNews,renderHeroFeed,renderArticle].forEach(f=>safely(f));
+}
+document.addEventListener("visibilitychange",checkEntriesDay);
+setInterval(checkEntriesDay,60000);
 if($("#clubPulse"))syncHomeVersion();
 
 /* Venue map: Google Maps can set Google's cookies, so it only loads when the visitor presses
@@ -1664,6 +1688,7 @@ loadContent().then(()=>{
   DB.feed=DB.feed.filter(it=>it.visible!==false).map(it=>isMeet(it)?autoCloseEntries(it):it);
   /* drawn on its own, so a slip anywhere else on the page can't take Club Pulse with it (or vice versa) */
   pulseState="ready";safely(renderClubPulse);
+  entriesDay=isoToday();
 }).then(renderAllPublic).catch(e=>{
   console.error("Could not load content",e);
   if(pulseState!=="ready"){pulseState="failed";document.body.classList.add("content-failed");safely(renderClubPulse);}

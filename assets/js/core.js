@@ -611,17 +611,36 @@ const stripMeetLinks=html=>String(html||"")
 function articleMeetBoxHtml(m){
   const done=meetDone(m),team=m.type==="teamMeet";
   const dates=m.end&&m.end!==m.start?`${fmtDate(m.start)} – ${fmtDate(m.end)}`:fmtDate(m.start);
-  const open=!team&&!done&&m.status==="open"&&!!(m.entryUrl||m.entryPackUrl);
-  const state=done?"Completed":team?"":open?(m.closing?`Entries close <strong>${fmtDate(m.closing)}</strong>`:"Entries open")
-    :m.entryUrl||m.entryPackUrl?"Entries closed":"";
+  const s=meetEntryState(m),open=!!s&&(s.kind==="open"||s.kind==="soon");
+  const state=done?"Completed":team||!s?"":open?(m.closing?`Entries close <strong>${fmtDate(m.closing)}</strong>`:"Entries open"):"Entries closed";
   const ext=(url,label,cls)=>`<a class="btn small${cls?" "+cls:""}" href="${esc(url)}" target="_blank" rel="noopener">${label}</a>`;
-  return `<aside class="article-meet">
+  return `<aside class="article-meet" id="the-gala">
     <p class="eyebrow">The gala</p>
     <h3>${esc(m.title)}</h3>
     <div class="venue">${esc(m.venue||"Venue TBC")} · ${dates}</div>
     ${state?`<div class="state">${state}</div>`:""}
     <div class="actions"><a class="btn small" href="open-meets#meet-${esc(m.id)}">Gala details &amp; documents →</a>${open&&m.entryUrl?ext(m.entryUrl,"Enter here","ghost"):""}${!team&&!done&&m.entryPackUrl?ext(m.entryPackUrl,"Entry pack","ghost"):""}${done&&m.resultsUrl?ext(m.resultsUrl,"Results","ghost"):""}</div>
   </aside>`;
+}
+/* The strip at the very top of a gala's story, above anything written: the story's words were
+   true when posted, this says how things stand today. Closed is said plainly; open counts down
+   to the closing date with the way to enter right there. */
+function articleEntryBannerHtml(m){
+  const s=meetEntryState(m);
+  if(!s)return "";
+  const details=`<a href="open-meets#meet-${esc(m.id)}">Gala details →</a>`;
+  if(s.kind==="done")return m.resultsUrl?`<div class="entry-banner is-done" role="status"><strong>This gala has finished.</strong> <a href="${esc(m.resultsUrl)}" target="_blank" rel="noopener">See the results →</a></div>`:"";
+  if(s.kind==="closed")return `<div class="entry-banner is-closed" role="status"><strong>Entries for this gala have now closed.</strong>
+    <span>${m.closing&&entriesPastClosing(m)?`They closed at the end of ${fmtDate(m.closing)}. `:""}This story was written while they were open.</span> ${details}</div>`;
+  const enter=m.entryUrl?`<a class="btn small" href="${esc(m.entryUrl)}" target="_blank" rel="noopener">Enter here</a>`
+    :`<a class="btn small" href="${esc(m.entryPackUrl)}" target="_blank" rel="noopener">Entry pack</a>`;
+  const when=m.closing?(s.days===0?` Entries close at the end of today, ${fmtDate(m.closing)}.`:` Entries close at the end of ${fmtDate(m.closing)}.`):"";
+  return `<div class="entry-banner is-${s.kind}" role="status"><strong>${esc(s.kind==="soon"?s.label:"Entries are open.")}</strong><span>${when}</span> ${enter}</div>`;
+}
+/* A gala story's entry status as a small label for its card (Club News, homepage slideshow) */
+function storyEntryMarkHtml(it,cls){
+  const s=it.type==="news"?meetEntryState(articleMeet(it)):null;
+  return s&&s.kind!=="done"?`<span class="${cls} entry-${s.kind}">${esc(s.label)}</span>`:"";
 }
 /* An article's attachments (its doc_links: a brochure, a letter…) as download buttons under the
    text. Most are PDFs kept in the "documents" store; anything that isn't a plain web address is
@@ -661,6 +680,7 @@ function articleContentHtml(it){
       <div class="lane-rope"></div>
       ${dateLabel?`<p style="color:var(--muted)">${esc(dateLabel)}</p>`:""}
     </div>
+    ${meet?articleEntryBannerHtml(meet):""}
     ${media}
     <div class="article-body">${bodyHtml}</div>
     ${articleAttachmentsHtml(it)}
@@ -682,6 +702,23 @@ const meetDone=m=>(m.end||m.start)<isoToday();
    closed everywhere -- nobody has to remember to flip the entry status by hand. */
 const entriesPastClosing=m=>!!m.closing&&m.closing<isoToday();
 const autoCloseEntries=m=>{if(m.status==="open"&&entriesPastClosing(m))m.status="closed";return m;};
+/* Where a gala's entries stand right now, worked out afresh from its closing date every time it's
+   drawn -- so a gala story, its cards and its gala box all say "Entries closed" from the morning
+   after the closing date without anyone editing a word, and count down beforehand so nobody
+   misses the deadline. null where there's nothing to say: team galas (no entries) and galas with
+   no entry link or pack yet. days = whole days left (0 = closing today). */
+function meetEntryState(m){
+  if(!m||m.type==="teamMeet")return null;
+  if(meetDone(m))return {kind:"done",label:"Gala finished"};
+  if(!m.entryUrl&&!m.entryPackUrl)return null;
+  if(m.status!=="open"||entriesPastClosing(m))return {kind:"closed",label:"Entries closed"};
+  if(!m.closing)return {kind:"open",label:"Entries open"};
+  const days=Math.round((new Date(m.closing+"T12:00")-new Date(isoToday()+"T12:00"))/864e5);
+  if(days<=0)return {kind:"soon",days:0,label:"Last day to enter: today"};
+  if(days===1)return {kind:"soon",days,label:"Entries close tomorrow"};
+  if(days<=7)return {kind:"soon",days,label:`Entries close in ${days} days`};
+  return {kind:"open",days,label:"Entries open"};
+}
 
 /* Open meets (BPSC-hosted or another club's) aren't published with entries/officials/volunteering
    details until they're getting close, so a meet still 4+ months out just clutters the Open Meets
