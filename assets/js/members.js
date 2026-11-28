@@ -431,6 +431,17 @@ function homeBadges(it,slides){
   if(!h.pinned&&h.slot>=0)b.push(`<span class="feed-badge note">${esc(h.until)}</span>`);
   return b.length?`<div class="feed-badges">${b.join("")}</div>`:"";
 }
+/* A gala and its news story (migrations 029/033) say so in the list, so nobody edits the story
+   to change something that lives on the gala. */
+function galaLinkBadge(it){
+  if(it.type==="news"&&it.sourceMeetId){
+    const g=articleMeet(it);
+    return g?`<div class="feed-badges"><span class="feed-badge gala">🏊 Gala story · for entries, dates or notes, edit the gala “${esc(g.title)}”</span></div>`:"";
+  }
+  if(isMeet(it)&&DB.feed.some(x=>x.sourceMeetId===it.id))
+    return `<div class="feed-badges"><span class="feed-badge gala">📰 Has a news story · update it from this gala's Edit form</span></div>`;
+  return "";
+}
 /* The slideshow at the top of the Club Feed: the slides on the homepage now, in order, then the
    next few in line. Every new post goes to the top; 📌 keeps one at the front until it's unpinned;
    the arrows move one within its part of the list (pinned or not), so a post from further down
@@ -663,7 +674,7 @@ function renderAdminSection(){
       </span>`:"";
     return `
       <div class="item-block" data-item-block="${it.id}">
-      <div class="item-row${cls}"><div><div class="t">${esc(s.t)}</div><div class="s">${esc(s.s)}</div>${sec==="feed"?homeBadges(it,slides):""}</div>
+      <div class="item-row${cls}"><div><div class="t">${esc(s.t)}</div><div class="s">${esc(s.s)}</div>${sec==="feed"?homeBadges(it,slides)+galaLinkBadge(it):""}</div>
       <div class="acts">${move}${sec==="themes"?`<a class="btn small ghost" href="./?theme=${it.id}" target="_blank" rel="noopener">Preview</a>`:""}${sec==="feed"&&isPending(it)&&!mySubmission(it)?`<button class="btn small" data-approve="${it.id}">Approve</button>`:""}<button class="btn small ghost" data-edit="${it.id}">Edit</button>
       <button class="btn small dangerous" data-del="${it.id}">Delete</button></div></div>
       <div class="edit-slot" id="editSlot-${it.id}"></div>
@@ -1378,8 +1389,23 @@ function showForm(sec,id,forcedType,tpl){
   const formTitle=tplEdit?`${tplEdit.id?"Edit template":"New template"} — ${titleLabel}`
     :tplUse?`Add new — ${titleLabel} <span style="color:var(--muted);font-weight:600">· from the “${esc(tplUse.name)}” template</span>`
     :`${id?"Edit item":"Add new"} — ${titleLabel}`;
+  /* A gala's story (sourceMeetId): what's true about the gala -- entries, dates, notes, documents --
+     lives on the gala and shows everywhere by itself (the box under the story, Open Meets, Today at
+     BPSC). Editing the story changes none of that, so say so before anyone tries, and offer the way
+     there. News about a change goes on as an update from the gala form (migration 033). */
+  const storyGala=isFeed&&id&&type==="news"?articleMeet(it):null;
+  const canEditGala=!!storyGala&&session.role.feedTypes.includes(storyGala.type);
+  const galaNote=storyGala?`<div class="admin-note gala-story-note">
+      <p><strong>🏊 This is the news story for the gala “${esc(storyGala.title)}”.</strong></p>
+      <p>Entries open or closed, dates, venue, notes and meet documents all come from <b>the gala</b>. Change them there and they update everywhere by themselves: the gala box at the bottom of this story, the Open Meets card and “Today at BPSC” on the homepage. Changing this story doesn't touch any of them.</p>
+      <p>To tell people what's changed (say, “entries have now closed”), edit the gala and tick <b>Update the article</b>. That adds a dated update to the top of this story and moves it back to the top.</p>
+      <p>Only edit here to fix the story's own words or photos.</p>
+      ${canEditGala?`<button type="button" class="btn small" id="editGalaInstead">Edit the gala instead</button>`
+        :`<p class="hint" style="margin:0">Your account can't edit galas. Ask whoever looks after them, such as the Meets Secretary.</p>`}
+    </div>`:"";
   formTarget.innerHTML=`<form class="stack" id="adminForm" style="margin-top:10px">
     <div class="form-title">${formTitle}</div>
+    ${galaNote}
     ${tplEdit?`<label class="f">Template name (only seen in the members' area, e.g. Pool closed)<input type="text" name="tplName" value="${esc(tplEdit.name||"")}" maxlength="80" required></label>
       <p class="hint" style="margin:-6px 0 0">Write it the way the post usually goes. There are no dates here — they're filled in each time it's used. Put anything that changes each time in [square brackets], like [day, date] or [pool]: whoever uses it gets a reminder if any are left when they publish.</p>`:""}
     ${tplUse?`<p class="hint" style="margin:0;color:var(--text)">Fill in the date${leftoverBlanks(JSON.stringify(tplUse.data)).length?" and change anything in [square brackets]":""}, check the rest, then publish as usual. Changes here don't alter the template.</p>`:""}
@@ -1395,6 +1421,16 @@ function showForm(sec,id,forcedType,tpl){
   /* a template can be saved half-written: only its name is a must */
   if(tplEdit)formTarget.querySelectorAll("#adminForm [required]").forEach(i=>{if(i.name!=="tplName")i.required=false;});
   formTarget.scrollIntoView({behavior:"smooth",block:"nearest"});
+  /* Close the story and open its gala instead: redraw the list with no filter and Past opened,
+     so the gala's row is there to open in. */
+  $("#editGalaInstead")?.addEventListener("click",()=>{
+    feedFilter={type:"",tag:""};pastOpen=true;editingId=null;
+    renderAdminShell();
+    if(!document.getElementById("editSlot-"+storyGala.id))return toast("Couldn't find that gala in your list");
+    showForm("feed",storyGala.id);
+    document.querySelector(`[data-item-block="${storyGala.id}"]`)?.scrollIntoView({behavior:"smooth",block:"start"});
+    toast("Change the gala here. To add an update to its story, tick “Update the article” near the bottom");
+  });
   const pickedTags=()=>[...formTarget.querySelectorAll("[data-tagpick]:checked")].map(i=>i.value);
   /* "+ Add tag" makes a new club tag on the spot and ticks it, so nobody has to leave a half-written
      story to go to News Tags first. It goes live straight away (it's only a name). */
