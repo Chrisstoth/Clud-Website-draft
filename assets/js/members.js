@@ -1342,7 +1342,7 @@ function showForm(sec,id,forcedType,tpl){
     }
     if(f.type==="links"){
       return `<div class="f">${f.label}
-        <div class="doclink-rows" id="docLinkRows">${(it[f.k]||[]).map(docLinkRowHtml).join("")}</div>
+        <div class="doclink-rows" id="docLinkRows">${(it[f.k]||[]).map(l=>docLinkRowHtml(l,false)).join("")}</div>
         <div class="img-add-row"><button type="button" class="btn small ghost" id="addDocLink">+ Add link</button>
           <label class="img-upload-btn" id="addDocPdfBtn">+ Upload PDFs<input type="file" accept="application/pdf,.pdf" multiple id="addDocPdf" style="display:none"></label></div>
         <p class="hint" style="margin:0">Shown in the card's "Meet documents &amp; links" panel, in this order, as <b>Name: link text</b> — e.g. conditions, entry file, results file, warm-up times. Link text is optional. Pick a highlight colour to make a line stand out. <b>Upload PDFs</b> adds a line for each file (named after it — change the name if you like); a line's <b>PDF</b> button swaps in a new version of its file. Uploads are kept on this site, so they don't need hosting anywhere else.</p>
