@@ -1977,6 +1977,8 @@ function showForm(sec,id,forcedType,tpl){
         /* "Update, 2 Nov 2026:" in bold, then their words -- paragraphs kept as in the write-up box */
         const note=meetArticleHtml($("#meetArticleNote").value).replace(/^<p>/,`<p><strong>Update, ${fmtDate(isoToday())}:</strong> `);
         articleUpdate={title,blurb,note,bump:true};
+        /* a new picture, or new framing of it, goes to the article too (migration 041) */
+        if(data.img&&data.img!==(it.img||""))articleUpdate.img=data.img;
       }
     }
     if(isFeed&&id){
@@ -2003,8 +2005,16 @@ function showForm(sec,id,forcedType,tpl){
       return held()?"Saved — the gala and its article go live once another member approves them"
         :"Published — with its news article in Club News and on the homepage";
     }:articleUpdate?async meetId=>{
-      const {error}=await sb.rpc("update_meet_article",{meet_id:meetId,...articleUpdate});
+      let {error}=await sb.rpc("update_meet_article",{meet_id:meetId,...articleUpdate});
+      /* before migration 041 the function has no picture argument: update the words anyway */
+      let noPicture=false;
+      if(error&&/function|schema cache/i.test(error.message||"")){
+        const {img,...words}=articleUpdate;
+        ({error}=await sb.rpc("update_meet_article",{meet_id:meetId,...words}));
+        noPicture=!error;
+      }
       if(error)return articleFailed(error,"033","updating its article");
+      if(noPicture)return "Saved — its article is updated, but the picture can't follow it there until a one-off database update is run (migration 041)";
       return held()?"Saved — the gala and its updated article go live once another member approves them"
         :"Saved — and its article is updated and back at the top of Club News and the homepage";
     }:linkArticle?async meetId=>{
