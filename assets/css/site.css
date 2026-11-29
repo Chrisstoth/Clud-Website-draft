@@ -477,9 +477,11 @@ body.theme-dark .quick-links-divider{background:#31313a}
 .photo::before{content:"";position:absolute;inset:0;z-index:-1;
   background:var(--shade,none),var(--img) var(--pos,50% 50%)/var(--size,cover) no-repeat,#101014;
   transform:scale(var(--z,1));transform-origin:var(--pos,50% 50%)}
-.photo-hero,.photo-article{--pos:var(--pos-w);--size:var(--size-w);--z:var(--z-w)}
-@media(max-width:640px){.photo-hero{--pos:var(--pos-n);--size:var(--size-n);--z:var(--z-n)}}
-@media(max-width:640px){.photo-article{--pos:var(--pos-n);--size:var(--size-n);--z:var(--z-n)}}
+/* Not near the screen yet: drawn without its picture, so it isn't downloaded (LAZY PHOTOS in core.js) */
+.photo.photo-wait::before{background:var(--shade,none),#101014}
+.photo-hero,.photo-article{--img:var(--img-w);--pos:var(--pos-w);--size:var(--size-w);--z:var(--z-w)}
+@media(max-width:640px){.photo-hero{--img:var(--img-n);--pos:var(--pos-n);--size:var(--size-n);--z:var(--z-n)}}
+@media(max-width:640px){.photo-article{--img:var(--img-n);--pos:var(--pos-n);--size:var(--size-n);--z:var(--z-n)}}
 .hero-slide-photo.photo{position:absolute}
 .hero-news-card::before{
   content:"";position:absolute;inset:0;z-index:-1;

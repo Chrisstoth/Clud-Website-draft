@@ -257,8 +257,11 @@ try{localStorage.removeItem("bpsc_enquiries_v1");}catch(e){}
 
 /* Photos come off phones at 3–12MB, far larger than any card displays them. Shrinking them
    on upload keeps pages quick to load and stops one photo filling the whole storage budget.
-   JPEG (not PNG) because these are photographs, and the source may be HEIC/PNG/anything. */
-const IMG_MAX_EDGE=1600, IMG_QUALITY=0.8;
+   JPEG (not PNG) because these are photographs, and the source may be HEIC/PNG/anything.
+   Every photo a visitor sees is downloaded from Supabase Storage and counts against the free
+   plan's 5 GB of (cached) egress a month, so they're kept to 1280px at 0.75: about 120–200KB,
+   against 250–500KB at the 1600px / 0.8 used before November 2026. */
+const IMG_MAX_EDGE=1280, IMG_QUALITY=0.75;
 function compressImage(file){
   return new Promise((resolve,reject)=>{
     const url=URL.createObjectURL(file);
@@ -346,6 +349,36 @@ function withFraming(url,views){
 /* One view's framing as the custom properties the .photo class draws from (site.css). */
 const frameVars=(f,sfx="")=>`--pos${sfx}:${f.x}% ${f.y}%;--size${sfx}:${f.fit?"contain":"cover"};--z${sfx}:${f.fit?1:f.zoom}`;
 const photoUrlVar=url=>`--img:url('${esc(String(url).split("#")[0])}')`;
+
+/* ================= PHOTO CDN (Cloudinary) =================
+   Photos stay in Supabase Storage -- uploads, the photo library and deleting all work as before
+   -- but visitors are sent them through Cloudinary's free "fetch" service. It copies each photo
+   from Supabase once, keeps it, and hands it out resized to the spot it's shown in, as
+   WebP/AVIF where the browser takes it (f_auto), compressed as far as it can go without a visible
+   difference (q_auto). Supabase's free plan allows 5 GB of photo traffic a month; Cloudinary's
+   allows about 20 GB, and each photo it sends is a fraction of the size.
+   Set CLOUDINARY_CLOUD to the account's cloud name (Cloudinary dashboard) to turn it on; "" sends
+   photos straight from Supabase, as before. In the Cloudinary account: Settings > Security, allow
+   "Fetched URL" (untick it under restricted media types) and put the Supabase address,
+   nvffahmkeekrrvocofod.supabase.co, in "Allowed fetch domains" so nobody else can use it.
+   Only our own uploaded photos go this way -- anything else (an outside link) is left alone. */
+const CLOUDINARY_CLOUD="dtwwa4cu";
+const OWN_PHOTOS=`${SUPABASE_URL}/storage/v1/object/public/site-images/`;
+/* A few fixed widths, so each photo is only ever made in two or three sizes. */
+const CDN_WIDTHS=[400,800,1024,1280,1600];
+function cdnPhoto(url,width){
+  const clean=String(url||"").split("#")[0];
+  if(!CLOUDINARY_CLOUD||!clean.startsWith(OWN_PHOTOS))return clean;
+  const w=CDN_WIDTHS.find(x=>x>=width)||CDN_WIDTHS[CDN_WIDTHS.length-1];
+  return `https://res.cloudinary.com/${CLOUDINARY_CLOUD}/image/fetch/f_auto,q_auto,c_limit,w_${w}/${clean}`;
+}
+/* How wide a photo needs to be, in real pixels, for a box that's "css" wide on screen: times the
+   screen's sharpness (an ordinary laptop 1, phones 2–3 -- capped at 2, past which nobody can tell),
+   and more again when it's framed zoomed in (zooming 3x shows a third of the photo, so that third
+   needs the pixels). */
+const SCREEN_DPR=Math.min(2,Math.max(1,window.devicePixelRatio||1));
+const photoWidth=(css,f)=>css*SCREEN_DPR*(f&&!f.fit?f.zoom:1);
+const cdnUrlVar=(name,url,width)=>`${name}:url('${esc(cdnPhoto(url,width))}')`;
 /* What a box needs to draw a framed photo. With no pair it uses the base (article-page)
    framing -- right for cards and thumbnails. With a pair ("hero" or "article") it carries the
    wide and narrow views of that place, and the .photo-hero / .photo-article classes switch
@@ -353,9 +386,47 @@ const photoUrlVar=url=>`--img:url('${esc(String(url).split("#")[0])}')`;
 const FRAME_PAIRS={hero:["hd","hp"],article:["ad","ap"]};
 function photoLook(url,pair){
   const v=imgFraming(url);
-  if(!pair)return {cls:"photo",style:`${photoUrlVar(url)};${frameVars(v.ad)}`,icon:null};
+  /* cards and thumbnails: never much over 400px wide on screen */
+  if(!pair)return {cls:`photo${PHOTO_WAIT}`,style:`${cdnUrlVar("--img",url,photoWidth(400,v.ad))};${frameVars(v.ad)}`,icon:null};
+  /* the homepage strip and article page: full width on a computer (the wide copy), phone width
+     on a phone (the narrow copy) -- site.css picks one, and only that one is downloaded */
   const [wide,narrow]=FRAME_PAIRS[pair];
-  return {cls:`photo photo-${pair}`,style:`${photoUrlVar(url)};${frameVars(v[wide],"-w")};${frameVars(v[narrow],"-n")}`,icon:null};
+  return {cls:`photo photo-${pair}${PHOTO_WAIT}`,
+    style:`${cdnUrlVar("--img-w",url,photoWidth(1100,v[wide]))};${cdnUrlVar("--img-n",url,photoWidth(450,v[narrow]))};${frameVars(v[wide],"-w")};${frameVars(v[narrow],"-n")}`,icon:null};
+}
+
+/* ================= LAZY PHOTOS =================
+   Every photo is downloaded from Supabase Storage, and the free plan allows 5 GB of that a
+   month. Drawing every photo on a page straight away meant a first visit to the homepage pulled
+   the whole slideshow -- every gallery picture of all six stories -- and every news card's
+   photo, 5–8MB before anyone scrolled. So a box photoLook draws starts as "photo-wait", which
+   site.css draws without its picture (the plain dark background), and loses it only when the box
+   comes within a screen-and-a-bit of being seen. A box out of sight in a closed tab, a hidden
+   phone/computer version, or a slide off to the side of the slideshow never downloads at all.
+   The slideshow's cross-fading gallery layers are all "in view" at once, so they wait for
+   cycleHeroPhotos (site.js) instead, which loads each one a step before it fades in. */
+const PHOTO_WAIT="IntersectionObserver" in window&&"MutationObserver" in window?" photo-wait":"";
+function showPhoto(el){
+  if(!el||!el.classList.contains("photo-wait"))return;
+  el.classList.remove("photo-wait");
+  if(photoWatch)photoWatch.unobserve(el);
+}
+/* A slideshow gallery layer is due if it's showing or is the next to fade in. */
+function heroLayerDue(el){
+  const layers=[...el.parentElement.children];
+  const cur=Math.max(0,layers.findIndex(x=>x.classList.contains("show")));
+  const i=layers.indexOf(el);
+  return i===cur||i===(cur+1)%layers.length;
+}
+const photoWatch=PHOTO_WAIT?new IntersectionObserver(entries=>entries.forEach(e=>{
+  if(!e.isIntersecting)return;
+  if(e.target.classList.contains("hero-slide-photo")&&!heroLayerDue(e.target))return;
+  showPhoto(e.target);
+}),{rootMargin:"400px 200px"}):null;
+if(photoWatch){
+  const watchNew=()=>document.querySelectorAll(".photo-wait").forEach(el=>photoWatch.observe(el));
+  new MutationObserver(watchNew).observe(document.documentElement,{childList:true,subtree:true});
+  watchNew();
 }
 /* The base framing for an <img> (admin thumbnails), where object-fit does the cropping. */
 function photoImgStyle(url){

@@ -147,7 +147,7 @@ function renderMeets(){
 function coachCard(c){
   const ini=c.name.split(" ").map(w=>w[0]).slice(0,2).join("");
   const squads=(c.squads||[]).map(s=>`<span class="tag">${esc(s)}</span>`).join("");
-  const photoStyle=c.photo?`background-image:url('${esc(c.photo)}')`:"";
+  const photoStyle=c.photo?`background-image:url('${esc(cdnPhoto(c.photo,photoWidth(400)))}')`:"";
   const bio=(c.bio||"").trim();
   return `<article class="card coach${bio?" has-bio":""}">
     <div class="coach-main">
@@ -240,7 +240,7 @@ function committeeInitials(person){
 }
 function committeeAvatar(r,cls){
   return r.photo
-    ?`<div class="${cls}" style="background-image:url('${esc(r.photo)}')"></div>`
+    ?`<div class="${cls}" style="background-image:url('${esc(cdnPhoto(r.photo,photoWidth(200)))}')"></div>`
     :`<div class="${cls} initials"><span>${esc(committeeInitials(r.person))}</span></div>`;
 }
 function committeeListItem(r){
@@ -966,7 +966,10 @@ function cycleHeroPhotos(){
     const old=photos[cur],next=photos[(cur+1)%photos.length];
     /* keep the old one fully shown beneath until the new one has finished fading in over it */
     if(old){old.classList.add("was");old.classList.remove("show");setTimeout(()=>old.classList.remove("was"),1700);}
+    showPhoto(next);
     next.classList.add("show");
+    /* and fetch the one after now, so it's there before it fades in (see LAZY PHOTOS in core.js) */
+    showPhoto(photos[(cur+2)%photos.length]);
   });
 }
 /* The stories themselves step on every HERO_AUTO_MS, wrapping from the last back to the first.
