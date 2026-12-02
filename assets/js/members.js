@@ -150,6 +150,7 @@ const SCHEMAS = {
     {k:"article",label:"News article",type:"meetarticle"}
   ],
   social:[
+    {k:"topics",label:"Tags",type:"tagpicks"},
     {k:"title",label:"Event name",type:"text",req:1},
     {k:"start",label:"Date",type:"date",req:1},
     {k:"blurb",label:"Summary (shown on the card and homepage)",type:"textarea",req:1},
@@ -341,15 +342,16 @@ function itemSummary(sec,it){
       const racing=meetRaceDays(it).length?` · ${meetRaceDays(it).length} racing days`:"";
       return {t:it.title,s:`${isMastersMeet(it)?"Masters · ":""}${typeLabel}${who} · ${fmtDate(it.start)} · ${it.venue||"Venue TBC"}${racing} · ${state}${home}`};
     }
-    if(it.type==="social")return {t:it.title,s:`${typeLabel} · ${fmtDate(it.start)}`};
+    if(it.type==="social"){const tags=storyTags(it).map(t=>t.name).join(", ");
+      return {t:it.title,s:`${typeLabel} · ${fmtDate(it.start)}${tags?" · "+tags+" · also in Club News":""}`};}
     if(it.type==="news"){const tags=storyTags(it).map(t=>t.name).join(", ");
       return {t:it.title,s:`${typeLabel}${tags?" · "+tags:" · whole club"}${it.start?" · "+fmtDate(it.start):""}`};}
     if(it.type==="training")return {t:it.title,s:`${typeLabel} · ${fmtDate(it.start)}${it.end?" – "+fmtDate(it.end):""}`};
   }
   switch(sec){
     case "coaches":return {t:it.name,s:it.role};
-    case "topics":{const n=DB.feed.filter(x=>x.type==="news"&&(x.topics||[]).includes("t:"+it.id)).length;
-      return {t:it.name,s:`${n} news ${n===1?"story":"stories"}`};}
+    case "topics":{const n=DB.feed.filter(x=>(x.type==="news"||x.type==="social")&&(x.topics||[]).includes("t:"+it.id)).length;
+      return {t:it.name,s:`${n} ${n===1?"story or event":"stories & events"}`};}
     case "squads":{const n=(it.sessions||[]).length;return {t:it.name,s:`Lead squad coach: ${it.lead||"TBC"} · ${n} session${n===1?"":"s"} a week`};}
     case "roles":{const catLabel={officiating:"Officiating",team_manager:"Team Manager",volunteering:"Volunteering"}[it.category]||"Volunteering";
       return {t:it.title,s:`${catLabel}${it.commitment?" · "+it.commitment:""}`};}
@@ -695,8 +697,10 @@ function renderAdminSection(){
   const feedListHtml=()=>{
     const galasOnly=role.feedTypes.every(t=>MEET_TYPES.includes(t));
     if(feedFilter.type&&!role.feedTypes.includes(feedFilter.type))feedFilter={type:"",tag:""};
-    const newsShown=role.feedTypes.includes("news")&&(feedFilter.type==="news"||role.feedTypes.length===1);
-    const hasTag=(it,ref)=>it.type==="news"&&(it.topics||[]).includes(ref);
+    /* News stories and social events both carry tags */
+    const taggable=t=>t==="news"||t==="social";
+    const newsShown=role.feedTypes.some(taggable)&&(taggable(feedFilter.type)||role.feedTypes.length===1);
+    const hasTag=(it,ref)=>taggable(it.type)&&(it.topics||[]).includes(ref);
     const tags=newsShown?newsTagList().filter(t=>items.some(it=>hasTag(it,t.ref))):[];
     if(!tags.some(t=>t.ref===feedFilter.tag))feedFilter.tag="";
     const chip=(attr,val,label,n,on)=>`<button type="button" class="news-tag-chip${on?" active":""}" ${attr}="${esc(val)}">${esc(label)} <span class="chip-n">${n}</span></button>`;
@@ -704,7 +708,7 @@ function renderAdminSection(){
         ${chip("data-ftype","","All",items.length,!feedFilter.type)}
         ${role.feedTypes.map(t=>[t,items.filter(it=>it.type===t).length]).filter(([t,n])=>n||feedFilter.type===t)
           .map(([t,n])=>chip("data-ftype",t,FEED_TYPE_META[t].short,n,feedFilter.type===t)).join("")}</div>`:"";
-    const newsItems=items.filter(it=>it.type==="news");
+    const newsItems=items.filter(it=>feedFilter.type?it.type===feedFilter.type:taggable(it.type));
     const tagChips=tags.length>1?`<div class="news-tag-chips admin-filter" id="feedTagChips"><span class="admin-filter-label">Tag</span>
         ${chip("data-ftag","","All",newsItems.length,!feedFilter.tag)}
         ${tags.map(t=>chip("data-ftag",t.ref,t.name,newsItems.filter(it=>hasTag(it,t.ref)).length,feedFilter.tag===t.ref)).join("")}</div>`:"";
@@ -1230,7 +1234,9 @@ function showForm(sec,id,forcedType,tpl){
       const all=newsTagList();
       const canAdd=session.role.sections.includes("topics")||session.role.key==="poster";
       return `<div class="f">${f.label}
-        <p class="hint" style="margin:0">Tick whatever this story is about or who it's for. The club's tags show on the card; squads show as "For Gold 1". People following a ticked tag get the story marked for them and a count of new stories on the Club News link. Leave everything unticked for whole-club news.</p>
+        ${type==="social"
+          ?`<p class="hint" style="margin:0">Tick whatever this event is about or who it's for, and it also shows in Club News, with a "For Gold 1" line for squads. People following a ticked tag get it marked for them and counted as new on the Club News link. Leave everything unticked to keep it on the Club Calendar only.</p>`
+          :`<p class="hint" style="margin:0">Tick whatever this story is about or who it's for. The club's tags show on the card; squads show as "For Gold 1". People following a ticked tag get the story marked for them and a count of new stories on the Club News link. Leave everything unticked for whole-club news.</p>`}
         <p class="tag-group-label">Topics</p>
         <div class="squad-picks" id="topicPicks">${all.filter(t=>!t.squad).map(t=>tagPickHtml(t,picked.includes(t.ref))).join("")||`<span class="hint">None yet.</span>`}</div>
         ${canAdd?`<div class="tag-add"><input type="text" id="newTagName" placeholder="New tag, e.g. Trips" maxlength="40" aria-label="New tag name">

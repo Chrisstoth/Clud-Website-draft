@@ -610,7 +610,7 @@ function loadFollow(){
 }
 let follow=loadFollow();
 function saveFollow(){try{localStorage.setItem(FOLLOW_KEY,JSON.stringify(follow));}catch(e){}}
-const followedStory=n=>n.type==="news"&&(n.topics||[]).some(r=>follow.tags.includes(r));
+const followedStory=n=>(n.type==="news"||n.type==="social")&&(n.topics||[]).some(r=>follow.tags.includes(r));
 const unreadStory=n=>followedStory(n)&&!follow.seen.includes(n.id)
   &&!!follow.since&&Date.parse(n.createdAt||0)>Date.parse(follow.since);
 const followUnread=()=>DB.feed.filter(unreadStory);
@@ -761,8 +761,9 @@ function newsCard(n,featured,onCal){
 }
 function renderNews(){
   if(!$("#newsList"))return;
-  /* Training changes are club news too, so they run in the same timeline. */
-  const all=DB.feed.filter(it=>(it.type==="news"||it.type==="training")&&it.start).sort(newestFirst);
+  /* Training changes are club news too, so they run in the same timeline, and so do social
+     events that have been given tags. */
+  const all=DB.feed.filter(it=>inClubNews(it)&&it.start).sort(newestFirst);
   /* A chip for every tag at least one story has -- the club's topics first, then squads. */
   const tags=newsTagList().filter(t=>all.some(n=>(n.topics||[]).includes(t.ref)));
   const mine=follow.tags.length>0;

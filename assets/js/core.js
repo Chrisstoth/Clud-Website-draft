@@ -450,8 +450,15 @@ function storyTags(it){
   const refs=it.topics||[];
   return newsTagList().filter(t=>refs.includes(t.ref));
 }
-/* What a story is about, for eyebrows: its club tags, or plain "Club News" with none. */
-const storyTopicLabel=it=>storyTags(it).filter(t=>!t.squad).map(t=>t.name).join(" · ")||"Club News";
+/* What a story is about, for eyebrows: its club tags, or plain "Club News" with none. A social
+   event says it's a social either way. */
+const storyTopicLabel=it=>{
+  const about=storyTags(it).filter(t=>!t.squad).map(t=>t.name).join(" · ");
+  if(it.type==="social")return about?`${about} · Social`:"Club Calendar · Social";
+  return about||"Club News";
+};
+/* A social event with tags also runs in Club News and counts for people following its tags. */
+const inClubNews=it=>it.type==="news"||it.type==="training"||(it.type==="social"&&(it.topics||[]).length>0);
 /* Who it's for: its squads, e.g. "Gold 1, Silver 2" -- empty when it's for the whole club. */
 const storySquadLabel=it=>storyTags(it).filter(t=>t.squad).map(t=>t.name).join(", ");
 
@@ -736,11 +743,11 @@ function articleAttachmentsHtml(it){
 function articleContentHtml(it){
   const photos=it.photos||[];
   const cover=!photos.length?resolveNewsImage(it.img,"article"):null;
-  const forWho=it.type==="news"?storySquadLabel(it):"";
+  const forWho=it.type==="news"||it.type==="social"?storySquadLabel(it):"";
   const training=it.type==="training";
   const dateLabel=training?(it.start?`Applies ${trainingWhen(it)}`:"")
     :[it.start?fmtDate(it.start):"",forWho?`For ${forWho}`:""].filter(Boolean).join(" · ");
-  const eyebrow=it.type==="news"?storyTopicLabel(it):training?"Training change":"Club Calendar · Social";
+  const eyebrow=training?"Training change":storyTopicLabel(it);
   const media=photos.length?articleGalleryHtml(photos)
     :(cover?`<div class="article-cover ${cover.cls}" style="${cover.style}">${cover.icon?`<span class="news-thumb-icon">${cover.icon}</span>`:""}</div>`:"");
   const meet=articleMeet(it);
