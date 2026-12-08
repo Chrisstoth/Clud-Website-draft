@@ -1104,7 +1104,9 @@ function applySeason(list){
   if(!look)return stopSnow();
   body.classList.add("season","season-"+t.look);
   if(look.snow)body.classList.add("season-snow");
-  look.snow?startSnow():stopSnow();
+  /* decoration only: whatever a phone makes of the snow, it mustn't stop the theme, or anything
+     drawn after it (news, articles), from showing */
+  try{look.snow?startSnow():stopSnow();}catch(e){console.error("Snow couldn't start",e);}
   const header=document.querySelector("header.site"),brand=header&&header.querySelector(".brand");
   if(brand)brand.insertAdjacentHTML("beforeend",`<span class="season-badge" aria-hidden="true">${look.icon}</span>`);
   if(!header||!t.message||seasonRibbonClosed)return;
@@ -1141,8 +1143,10 @@ function startSnow(){
     const cv=document.createElement("canvas");
     cv.className="season-snowfall";cv.setAttribute("aria-hidden","true");
     box.appendChild(cv);
+    /* a phone short of graphics memory can refuse a canvas: that box just goes without snow */
     const f={box,cv,ctx:cv.getContext("2d"),flakes:[],seen:true};
-    sizeSnow(f);snow.fields.push(f);
+    try{if(!f.ctx)throw new Error("no 2d context");sizeSnow(f);}catch(e){cv.remove();return;}
+    snow.fields.push(f);
     if(snow.io)snow.io.observe(box);
     if(snow.ro)snow.ro.observe(box);
     if(still)drawSnow(f);
@@ -1168,7 +1172,7 @@ function newFlake(f,anywhere){
 /* fit the canvas to its block. A slanted card's orange is a skewed ::before that leans past the
    box at the corners, so the canvas widens to cover it and the snow is clipped to the same slant */
 function sizeSnow(f){
-  const w=f.box.offsetWidth,h=f.box.offsetHeight,dpr=Math.min(window.devicePixelRatio||1,2);
+  const w=f.box.offsetWidth,h=f.box.offsetHeight,dpr=Math.min(window.devicePixelRatio||1,1.5);
   const m=getComputedStyle(f.box,"::before").transform;
   const skew=f.box.matches(".pointed-card")&&m&&m!=="none"?parseFloat(m.split(",")[2])||0:0;
   const lean=-skew*h/2,pad=Math.abs(lean),W=w+2*pad;
@@ -1194,7 +1198,7 @@ function drawSnow(f){
 }
 function snowTick(now){
   snow.raf=requestAnimationFrame(snowTick);
-  const dt=snow.last?Math.min((now-snow.last)/1000,.05):0,t=now/1000;
+  const dt=snow.last?Math.min((now-snow.last)/1000,.1):0,t=now/1000;
   snow.last=now;
   const breeze=7*Math.sin(t*.13)+4*Math.sin(t*.37+1);
   snow.fields.forEach(f=>{
@@ -1306,7 +1310,7 @@ function renderGuidesFromDb(){
   try{localStorage.setItem(GUIDES_KEY,JSON.stringify(DB.guides.map(({slug,title,body})=>({slug,title,body}))));}catch(e){}
 }
 
-function renderAllPublic(){renderThemesFromDb();renderClosureRibbon();renderPartnersFromDb();renderGuidesFromDb();renderMeets();renderCoaches();renderTimetable();renderRoles();renderSocials();renderNews();renderHeroFeed();renderArticle();renderWelfare();renderCommittee();renderFollowPanel();renderFollowBadge();if(typeof renderPathway==="function")renderPathway();}
+function renderAllPublic(){safely(renderThemesFromDb);renderClosureRibbon();renderPartnersFromDb();renderGuidesFromDb();renderMeets();renderCoaches();renderTimetable();renderRoles();renderSocials();renderNews();renderHeroFeed();renderArticle();renderWelfare();renderCommittee();renderFollowPanel();renderFollowBadge();if(typeof renderPathway==="function")renderPathway();}
 
 /* ================= NAV ================= */
 const infoDropdown=$("#infoDropdown"), infoToggle=$("#infoToggle");
