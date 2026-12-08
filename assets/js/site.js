@@ -1791,3 +1791,32 @@ loadContent().then(()=>{
   document.querySelectorAll(CONTENT_SLOTS)
     .forEach(el=>{el.innerHTML=`<p style="color:var(--muted)">Content couldn't be loaded just now. Please refresh the page.</p>`;});
 });
+
+/* ================= KEEP UP TO DATE =================
+   A phone keeps a tab (or the installed app) open for days, and going back to it doesn't load
+   it again -- so after an update it carries on showing the old site. When the page comes back
+   into view (at most every 5 minutes) it asks the server for a fresh copy of itself and compares
+   the ?v= numbers on site.css and site.js, which every update already bumps. If they've moved on
+   it reloads, once per new version, and never over a form someone has started filling in. */
+const siteVersions=html=>(String(html).match(/site\.(?:css|js)\?v=\d+/g)||[]).sort().join(" ");
+const myVersions=siteVersions(document.documentElement.outerHTML);
+let versionCheckedAt=Date.now();
+function formStarted(){
+  return [...document.querySelectorAll("input,textarea,select")].some(el=>
+    el.type==="checkbox"||el.type==="radio"?el.checked!==el.defaultChecked:
+    el.tagName==="SELECT"?[...el.options].some(o=>o.selected!==o.defaultSelected):
+    el.type!=="hidden"&&el.value!==el.defaultValue);
+}
+function checkForUpdate(force){
+  if(!myVersions||(!force&&Date.now()-versionCheckedAt<5*60*1000))return;
+  versionCheckedAt=Date.now();
+  fetch(location.pathname,{cache:"no-store"}).then(r=>r.ok?r.text():"").then(html=>{
+    const live=siteVersions(html);
+    if(!live||live===myVersions||formStarted())return;
+    try{if(sessionStorage.getItem("bpsc_reloaded_for")===live)return;sessionStorage.setItem("bpsc_reloaded_for",live);}catch(e){return;}
+    location.reload();
+  }).catch(()=>{});
+}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")checkForUpdate(false);});
+/* brought back from the browser's back/forward memory: always worth a look */
+window.addEventListener("pageshow",e=>{if(e.persisted)checkForUpdate(true);});

@@ -4,8 +4,10 @@
    first and only fall back to a saved copy (or a small "you're offline" page) when
    there is no connection. Stylesheets, scripts and images are versioned with ?v=, so
    they are served from the cache and refreshed in the background.
-   Bump VERSION to throw the old caches away. */
-const VERSION="bpsc-v1";
+   Bump VERSION to throw the old caches away: when a new VERSION takes over from an old one,
+   any page of the site already open is loaded again, so a tab or installed app left open
+   doesn't carry on showing the old site (not the members' area -- that could lose an edit). */
+const VERSION="bpsc-v2";
 const PAGES=VERSION+"-pages",ASSETS=VERSION+"-assets";
 
 const OFFLINE_HTML=`<!DOCTYPE html><html lang="en-GB"><head><meta charset="UTF-8">
@@ -22,9 +24,18 @@ self.addEventListener("install",e=>{
   e.waitUntil(caches.open(ASSETS).then(c=>c.addAll(["assets/img/icon-192.png"])).then(()=>self.skipWaiting()));
 });
 self.addEventListener("activate",e=>{
+  let upgrade=false;
   e.waitUntil(caches.keys()
-    .then(keys=>Promise.all(keys.filter(k=>!k.startsWith(VERSION)).map(k=>caches.delete(k))))
-    .then(()=>self.clients.claim()));
+    .then(keys=>{
+      const old=keys.filter(k=>!k.startsWith(VERSION));
+      upgrade=old.length>0;   // a first visit has nothing old, so nothing to reload
+      return Promise.all(old.map(k=>caches.delete(k)));
+    })
+    .then(()=>self.clients.claim())
+    .then(()=>upgrade&&self.clients.matchAll({type:"window"}))
+    .then(wins=>(wins||[]).forEach(w=>{
+      if(!new URL(w.url).pathname.startsWith("/members"))w.navigate(w.url).catch(()=>{});
+    })));
 });
 
 self.addEventListener("fetch",e=>{
