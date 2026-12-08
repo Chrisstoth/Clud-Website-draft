@@ -2426,6 +2426,11 @@ body.home-v2.content-failed .hero-photo-strip,body.home-v2.content-failed #nextM
    the lane-rope colours and an optional message ribbon. Each look only sets the variables. */
 body.season header.site{border-bottom:4px solid transparent;border-image:var(--season-stripe) 1}
 body.season footer.site{border-top:4px solid transparent;border-image:var(--season-stripe) 1}
+/* the phone menu opens from the header's bottom edge, which put it over the stripe: start it just
+   under the stripe instead, and give its own bottom edge the same stripe in place of the orange */
+@media(max-width:1023px){
+  body.season nav.main{top:calc(100% + 4px);border-bottom:4px solid transparent;border-image:var(--season-stripe) 1}
+}
 .brand{position:relative}
 .season-badge{position:absolute;top:-4px;left:88px;font-size:1.55rem;line-height:1;pointer-events:none;
   filter:drop-shadow(0 1px 2px rgba(16,16,20,.35));transform:rotate(12deg)}
@@ -2451,16 +2456,56 @@ body .closure-ribbon a:hover .closure-ribbon-more{text-decoration-thickness:2px}
 .closure-ribbon-close:hover{opacity:1;background:rgba(255,255,255,.15)}
 @media(max-width:560px){.closure-ribbon{font-size:.84rem}.closure-ribbon-wrap{padding:8px 42px 8px 14px;justify-content:flex-start;text-align:left}.closure-ribbon-close{right:6px}}
 @media(max-width:560px){.season-ribbon{font-size:.82rem}.season-ribbon-wrap{padding:8px 42px 8px 14px;justify-content:flex-start;text-align:left}.season-ribbon-close{right:6px}}
-/* Snow on the homepage's orange band: three tiled layers of dots, each falling exactly one tile per
-   loop so it never jumps. z-index -1 keeps it under the words (.hero is its own stacking context). */
-body.season-snow .hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.9;
-  background-image:radial-gradient(circle,#fff 0 1.5px,transparent 2.3px),radial-gradient(circle,rgba(255,255,255,.85) 0 1px,transparent 1.7px),radial-gradient(circle,rgba(255,255,255,.75) 0 2px,transparent 2.8px);
-  background-size:120px 120px,80px 80px,190px 190px;background-position:0 0,40px 60px,130px 20px;
-  animation:season-snow 16s linear infinite}
-@keyframes season-snow{to{background-position:0 120px,40px 140px,130px 210px}}
+/* Snow on the orange blocks (SNOWFALL in site.js draws it): one canvas per block, behind its words.
+   z-index -1 stays inside the block, as each is its own stacking context, and lands after the
+   block's own ::before, so it shows over the slanted feature card's orange too. */
+.season-snowfall{position:absolute;top:0;z-index:-1;pointer-events:none}
+/* ...and snow lying along the top of the "Today at BPSC" strip, over a line in the season's colour,
+   with a few icicles. The faint outline is what lets white snow read on the light page. */
+body.season-snow .pulse-strip{border-top:3px solid var(--rope-a,var(--flame))}
+body.season-snow .pulse-strip-wrap{position:relative}
+body.season-snow .pulse-strip-wrap::before{content:"";position:absolute;left:-3px;right:-3px;top:-12px;height:18px;z-index:2;pointer-events:none;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='18'%3E%3Cpath fill='white' d='M0 8C6 5 14 4 22 6C30 2 44 1 54 6C62 8 70 4 80 4C92 3 100 8 108 7C118 5 130 3 140 8L140 13L118 13L115.5 17.5L113 13L64 13L62.2 16L60.4 13L30 13L28.4 18L26.8 13L0 13Z'/%3E%3C/svg%3E") 0 0/140px 18px repeat-x;
+  filter:drop-shadow(0 0 1px rgba(60,80,110,.45)) drop-shadow(0 1px 1px rgba(16,16,20,.12))}
 
 body.season-christmas{--season-stripe:repeating-linear-gradient(135deg,#c8102e 0 10px,#fff 10px 16px,#1b7f3b 16px 26px,#fff 26px 32px);
   --season-ribbon-bg:linear-gradient(90deg,#9b0f22,#c8102e 50%,#9b0f22);--season-ribbon-ink:#fff;--rope-a:#c8102e;--rope-b:#1b7f3b}
+/* Christmas menu: every orange menu button (hovered, current page, the open Club Info, Join Us)
+   wears a thin cap of snow along its top edge, and the little ticks in the Club Info list go
+   red and green in turn. Only the orange states change; each rule mirrors the one that makes it
+   orange, so resting rows keep their usual look. */
+body.season-christmas{--snowcap:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='7'%3E%3Cpath fill='white' d='M0 0H48V3C44 5 40 6 36 4C32 2 28 6 22 5C16 4 12 2 8 4C5 6 2 5 0 3Z'/%3E%3C/svg%3E") 0 0/48px 7px repeat-x}
+@media(min-width:1024px){
+  body.season-christmas nav.main>a::before,body.season-christmas .nav-dropdown-toggle::before,
+  body.season-christmas nav.main .nav-dropdown-menu a:hover::before,
+  body.season-christmas nav.main .nav-dropdown-menu a:focus-visible::before,
+  body.season-christmas nav.main .nav-dropdown-menu a.active::before,
+  body.season-christmas nav.main a.cta{background:var(--snowcap),var(--flame)}
+}
+@media(max-width:1023px){
+  body.season-christmas nav.main a.active::before,body.season-christmas nav.main a.cta::before,
+  body.season-christmas .nav-dropdown-toggle.active::before,
+  body.season-christmas .nav-dropdown.open .nav-dropdown-toggle::before{background:var(--snowcap),var(--flame)}
+}
+body.season-christmas .nav-dropdown-menu a:nth-child(odd):not(:hover,:focus-visible,.active)::after{background:#c8102e;opacity:1}
+body.season-christmas .nav-dropdown-menu a:nth-child(even):not(:hover,:focus-visible,.active)::after{background:#1b7f3b;opacity:1}
+body.theme-dark.season-christmas .nav-dropdown-menu a:nth-child(even):not(:hover,:focus-visible,.active)::after{background:#2fa85a}
+/* A string of warm white fairy lights hanging from the header's stripe (so they stay up as the
+   header sticks). ::before is the wire and the bulbs -- a thin gold edge keeps the pale bulbs
+   visible on the light page; ::after is the glow, which lights every other bulb in turn and swaps
+   to the other half while it's dark, so they take turns twinkling, slowly. */
+body.season-christmas header.site::before,body.season-christmas header.site::after{content:"";position:absolute;left:0;right:0;
+  top:calc(100% + 1px);height:16px;pointer-events:none;background-repeat:repeat-x;background-size:72px 16px}
+body.season-christmas header.site::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='16'%3E%3Cpath d='M0 1Q18 8 36 1Q54 8 72 1' fill='none' stroke='%23555' stroke-width='1'/%3E%3Cg fill='%23777'%3E%3Crect x='8' y='3' width='2' height='3'/%3E%3Crect x='26' y='3' width='2' height='3'/%3E%3Crect x='44' y='3' width='2' height='3'/%3E%3Crect x='62' y='3' width='2' height='3'/%3E%3C/g%3E%3Cg fill='%23ffe8a6' stroke='%23c99a3c' stroke-width='.6'%3E%3Cellipse cx='9' cy='9' rx='2.5' ry='3.5'/%3E%3Cellipse cx='27' cy='9' rx='2.5' ry='3.5'/%3E%3Cellipse cx='45' cy='9' rx='2.5' ry='3.5'/%3E%3Cellipse cx='63' cy='9' rx='2.5' ry='3.5'/%3E%3C/g%3E%3C/svg%3E")}
+body.season-christmas header.site::after{
+  background-image:radial-gradient(circle at 9px 9px,rgba(255,250,225,.95) 0 1.3px,rgba(255,214,120,.5) 3px,transparent 7px),
+    radial-gradient(circle at 45px 9px,rgba(255,250,225,.95) 0 1.3px,rgba(255,214,120,.5) 3px,transparent 7px);
+  animation:season-lights 6s ease-in-out infinite}
+@keyframes season-lights{0%{opacity:0;background-position:0 0}25%{opacity:1}50%{opacity:0;background-position:0 0}
+  50.1%{background-position:18px 0}75%{opacity:1}100%{opacity:0;background-position:18px 0}}
+@media(prefers-reduced-motion:reduce){body.season-christmas header.site::after{animation:none;opacity:.8}}
+@media print{body.season-christmas header.site::before,body.season-christmas header.site::after{display:none}}
 body.season-easter{--season-stripe:repeating-linear-gradient(90deg,#f9a8d4 0 24px,#fde68a 24px 48px,#c4b5fd 48px 72px,#a7f3d0 72px 96px);
   --season-ribbon-bg:linear-gradient(90deg,#fce7f3,#fef9c3 50%,#ede9fe);--season-ribbon-ink:#4a1d3f;--rope-a:#ec4899;--rope-b:#8b5cf6}
 body.season-summer{--season-stripe:repeating-linear-gradient(90deg,#fbbf24 0 30px,#0ea5e9 30px 60px);

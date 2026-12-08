@@ -1101,9 +1101,10 @@ function applySeason(list){
   const t=seasonFor(list),look=t&&THEME_LOOKS[t.look],body=document.body;
   [...body.classList].filter(c=>c.startsWith("season")).forEach(c=>body.classList.remove(c));
   document.querySelectorAll(".season-ribbon,.season-badge").forEach(el=>el.remove());
-  if(!look)return;
+  if(!look)return stopSnow();
   body.classList.add("season","season-"+t.look);
   if(look.snow)body.classList.add("season-snow");
+  look.snow?startSnow():stopSnow();
   const header=document.querySelector("header.site"),brand=header&&header.querySelector(".brand");
   if(brand)brand.insertAdjacentHTML("beforeend",`<span class="season-badge" aria-hidden="true">${look.icon}</span>`);
   if(!header||!t.message||seasonRibbonClosed)return;
@@ -1117,6 +1118,97 @@ function applySeason(list){
     document.querySelector(".season-ribbon").remove();
   });
 }
+/* ================= SNOWFALL =================
+   Looks with snow:true (Christmas, icy) snow on every big orange block: the homepage's orange band,
+   the bar under the photos and the orange feature card. One small canvas behind each block's words
+   (.season-snowfall in site.css). Flakes come in sizes, the bigger ones nearer and quicker, and each
+   floats side to side on its own sway, all pushed about by one slow breeze. Nothing is drawn while
+   a block is off screen, the browser pauses it in a background tab, and anyone who has asked for
+   reduced motion gets a still scatter. Started once: the second themeing pass leaves it running. */
+const SNOW_BOXES=".hero,.hero-bottom-bar,.pointed-card.feature";
+const snow={on:false,fields:[],raf:0,last:0,io:null,ro:null};
+function startSnow(){
+  if(snow.on)return;
+  snow.on=true;
+  const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  snow.io=!still&&"IntersectionObserver" in window?new IntersectionObserver(es=>es.forEach(e=>{
+    const f=snow.fields.find(f=>f.box===e.target);if(f)f.seen=e.isIntersecting;
+  })):null;
+  snow.ro="ResizeObserver" in window?new ResizeObserver(es=>es.forEach(e=>{
+    const f=snow.fields.find(f=>f.box===e.target);if(f){sizeSnow(f);if(still)drawSnow(f);}
+  })):null;
+  document.querySelectorAll(SNOW_BOXES).forEach(box=>{
+    const cv=document.createElement("canvas");
+    cv.className="season-snowfall";cv.setAttribute("aria-hidden","true");
+    box.appendChild(cv);
+    const f={box,cv,ctx:cv.getContext("2d"),flakes:[],seen:true};
+    sizeSnow(f);snow.fields.push(f);
+    if(snow.io)snow.io.observe(box);
+    if(snow.ro)snow.ro.observe(box);
+    if(still)drawSnow(f);
+  });
+  if(!still&&snow.fields.length){snow.last=0;snow.raf=requestAnimationFrame(snowTick);}
+}
+function stopSnow(){
+  if(!snow.on)return;
+  snow.on=false;
+  cancelAnimationFrame(snow.raf);
+  if(snow.io)snow.io.disconnect();
+  if(snow.ro)snow.ro.disconnect();
+  snow.fields.forEach(f=>f.cv.remove());
+  snow.fields=[];
+}
+function newFlake(f,anywhere){
+  const r=.7+Math.pow(Math.random(),1.8)*2.1;   /* mostly small, the odd big one */
+  return {x:Math.random()*f.w,y:anywhere?Math.random()*f.h:-r-Math.random()*20,r,
+    vy:22+r*12+Math.random()*8,                    /* about 30-55px a second */
+    sway:6+Math.random()*16,spin:.5+Math.random()*1.4,phase:Math.random()*6.3,
+    a:.55+Math.random()*.4};
+}
+/* fit the canvas to its block. A slanted card's orange is a skewed ::before that leans past the
+   box at the corners, so the canvas widens to cover it and the snow is clipped to the same slant */
+function sizeSnow(f){
+  const w=f.box.offsetWidth,h=f.box.offsetHeight,dpr=Math.min(window.devicePixelRatio||1,2);
+  const m=getComputedStyle(f.box,"::before").transform;
+  const skew=f.box.matches(".pointed-card")&&m&&m!=="none"?parseFloat(m.split(",")[2])||0:0;
+  const lean=-skew*h/2,pad=Math.abs(lean),W=w+2*pad;
+  Object.assign(f.cv.style,{left:-pad+"px",width:W+"px",height:h+"px"});
+  f.cv.width=Math.round(W*dpr);f.cv.height=Math.round(h*dpr);
+  f.ctx.setTransform(dpr,0,0,dpr,0,0);
+  f.w=W;f.h=h;
+  f.clip=pad?[[pad+lean,0],[pad+lean+w,0],[pad-lean+w,h],[pad-lean,h]]:null;
+  const want=Math.max(8,Math.min(220,Math.round(W*h/3000)));
+  while(f.flakes.length<want)f.flakes.push(newFlake(f,true));
+  f.flakes.length=want;
+}
+function drawSnow(f){
+  const c=f.ctx;
+  c.clearRect(0,0,f.w,f.h);
+  c.save();
+  if(f.clip){c.beginPath();f.clip.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.clip();}
+  f.flakes.forEach(k=>{
+    c.globalAlpha=k.a;c.fillStyle="#fff";
+    c.beginPath();c.arc(k.x,k.y,k.r,0,6.283);c.fill();
+  });
+  c.restore();
+}
+function snowTick(now){
+  snow.raf=requestAnimationFrame(snowTick);
+  const dt=snow.last?Math.min((now-snow.last)/1000,.05):0,t=now/1000;
+  snow.last=now;
+  const breeze=7*Math.sin(t*.13)+4*Math.sin(t*.37+1);
+  snow.fields.forEach(f=>{
+    if(!f.seen)return;
+    f.flakes.forEach((k,i)=>{
+      k.y+=k.vy*dt;
+      k.x+=(breeze*(.6+k.r*.25)+k.sway*Math.sin(t*k.spin+k.phase))*dt;
+      if(k.x<-4)k.x+=f.w+8;else if(k.x>f.w+4)k.x-=f.w+8;
+      if(k.y>f.h+k.r)f.flakes[i]=newFlake(f,false);
+    });
+    drawSnow(f);
+  });
+}
+
 try{applySeason(JSON.parse(localStorage.getItem(THEMES_KEY)));}catch(e){}
 
 /* ================= POOL CLOSURE RIBBON =================
