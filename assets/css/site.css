@@ -1,4 +1,5 @@
 :root{
+  --css-version:"112"; /* the ?check panel (site.js) reads this, so keep it equal to the site.css ?v= number */
   --ink:#101014;
   --coal:#1a1a20;
   --flame:#f5841f;

@@ -1824,3 +1824,35 @@ function checkForUpdate(force){
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")checkForUpdate(false);});
 /* brought back from the browser's back/forward memory: always worth a look */
 window.addEventListener("pageshow",e=>{if(e.persisted)checkForUpdate(true);});
+
+/* ================= ?check PANEL =================
+   For working out why one phone shows something different: add ?check to any page's address and
+   a box lists the versions of the files this browser is actually running (the page's own
+   ?v= numbers, the stylesheet's --css-version, this script's SITE_JS_VERSION, the offline
+   helper's caches), the browser, and any errors. Shows nothing otherwise. */
+const SITE_JS_VERSION="72";   /* keep equal to the site.js ?v= number */
+const checkErrors=[];
+window.addEventListener("error",e=>checkErrors.push(e.message||String(e.error)));
+window.addEventListener("unhandledrejection",e=>checkErrors.push("promise: "+(e.reason&&e.reason.message||e.reason)));
+if(new URLSearchParams(location.search).has("check"))window.addEventListener("load",()=>setTimeout(showCheckPanel,2500));
+function showCheckPanel(){
+  const css=getComputedStyle(document.documentElement).getPropertyValue("--css-version").trim().replace(/"/g,"")||"old (none)";
+  const page=(document.documentElement.outerHTML.match(/site\.(?:css|js)\?v=\d+/g)||[]).join(", ");
+  const sw=navigator.serviceWorker&&navigator.serviceWorker.controller?navigator.serviceWorker.controller.scriptURL.replace(location.origin,""):"none";
+  const rows=[
+    ["Page asks for",page],["Stylesheet running",css],["Script running",SITE_JS_VERSION],
+    ["Offline helper",sw],["Body",document.body.className],
+    ["Snow canvases",document.querySelectorAll(".season-snowfall").length],
+    ["Reduced motion",matchMedia("(prefers-reduced-motion: reduce)").matches?"yes":"no"],
+    ["Screen",`${innerWidth}×${innerHeight} @${devicePixelRatio}x, memory ${navigator.deviceMemory||"?"}GB`],
+    ["Content loaded",DB.feed?`${DB.feed.length} items`:"no"],
+    ["Browser",navigator.userAgent],
+    ["Errors",checkErrors.length?checkErrors.slice(0,5).join(" | "):"none"]];
+  const box=document.createElement("div");
+  box.setAttribute("style","position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;max-height:70vh;overflow:auto;background:#101014;color:#fff;border:2px solid #f5841f;border-radius:10px;padding:12px 14px;font:12px/1.45 monospace;box-shadow:0 8px 30px rgba(0,0,0,.5)");
+  box.innerHTML=`<button type="button" style="float:right;background:#f5841f;border:0;border-radius:6px;padding:4px 10px;font-weight:700;cursor:pointer">Close</button>
+    <b style="color:#ffc073">Site check</b>`+rows.map(([k,v])=>`<div><span style="color:#ffc073">${esc(k)}:</span> ${esc(String(v))}</div>`).join("");
+  box.querySelector("button").addEventListener("click",()=>box.remove());
+  document.body.appendChild(box);
+  if(window.caches&&caches.keys)caches.keys().then(k=>box.insertAdjacentHTML("beforeend",`<div><span style="color:#ffc073">Saved caches:</span> ${esc(k.join(", ")||"none")}</div>`)).catch(()=>{});
+}
