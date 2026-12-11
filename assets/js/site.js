@@ -1142,6 +1142,9 @@ function startSnow(){
   document.querySelectorAll(SNOW_BOXES).forEach(box=>{
     const cv=document.createElement("canvas");
     cv.className="season-snowfall";cv.setAttribute("aria-hidden","true");
+    /* placed here as well as in site.css: with an out-of-date stylesheet the canvas sat in the
+       page's flow, grew its box, was resized to match, grew it again... until the tab crashed */
+    cv.style.cssText="position:absolute;top:0;z-index:-1;pointer-events:none";
     box.appendChild(cv);
     /* a phone short of graphics memory can refuse a canvas: that box just goes without snow */
     const f={box,cv,ctx:cv.getContext("2d"),flakes:[],seen:true};
@@ -1830,7 +1833,7 @@ window.addEventListener("pageshow",e=>{if(e.persisted)checkForUpdate(true);});
    a box lists the versions of the files this browser is actually running (the page's own
    ?v= numbers, the stylesheet's --css-version, this script's SITE_JS_VERSION, the offline
    helper's caches), the browser, and any errors. Shows nothing otherwise. */
-const SITE_JS_VERSION="72";   /* keep equal to the site.js ?v= number */
+const SITE_JS_VERSION="73";   /* keep equal to the site.js ?v= number */
 const checkErrors=[];
 window.addEventListener("error",e=>checkErrors.push(e.message||String(e.error)));
 window.addEventListener("unhandledrejection",e=>checkErrors.push("promise: "+(e.reason&&e.reason.message||e.reason)));

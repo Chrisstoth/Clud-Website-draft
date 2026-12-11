@@ -35,12 +35,19 @@ jobs:
           case "$SFTP_DIR" in ""|"/"|"./") echo "SFTP_DIR must be a subfolder, e.g. bpsc-new (or . if the SFTP account is locked to the site folder)"; exit 1;; esac
           # No --delete: files removed from the repo stay on the server, but a wrong
           # SFTP_DIR can never wipe anything else.
+          # Stylesheets, scripts and images go up FIRST, then the pages. A page names its files
+          # with ?v= numbers; uploaded the other way round, a visitor in between got the new page
+          # asking for site.css?v=N while the server still had the old file, and their browser
+          # kept that old file under the new name for days (2026-12-08: one phone stuck on the
+          # old look, and crashing). The full mirror after skips the folders already uploaded.
           lftp -c "
             set sftp:auto-confirm yes
             set net:max-retries 3
             set net:timeout 30
             open --env-password -u \"$SFTP_USER\" sftp://$SFTP_HOST
             mkdir -p -f \"$SFTP_DIR\"
+            mirror --reverse --verbose --parallel=4 ./assets \"$SFTP_DIR/assets\"
+            mirror --reverse --verbose --parallel=4 ./images \"$SFTP_DIR/images\"
             mirror --reverse --verbose --parallel=4 \
               --exclude-glob .git/ \
               --exclude-glob .github/ \
