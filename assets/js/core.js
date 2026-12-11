@@ -915,16 +915,21 @@ function eventDayLabel(it){
 
 /* ================= INSTAGRAM (via Behold) =================
    Behold (behold.so) holds the club's Instagram login and serves its latest posts as JSON.
-   Which feed to read, and which posts an editor has hidden, live in the single-row
+   Which feed to read, and which posts an editor has chosen to show, live in the single-row
    instagram_settings table -- kept out of SECTIONS/loadContent on purpose, so a missing table
-   only switches the Instagram row off rather than failing every page's content load. */
+   only switches the Instagram row off rather than failing every page's content load.
+   Posts are opt-in (042): only those in shown_posts go on the site. optIn is false while 042
+   hasn't been run, and then the old opt-out list (hidden_posts) still applies. */
 /* how many posts the News page row shows (the members' area quotes it too) */
 const IG_MAX_POSTS=12;
 async function loadInstagramSettings(){
   const {data,error}=await sb.from("instagram_settings").select("*").eq("id",1).maybeSingle();
   if(error)throw error;
-  return {feedId:(data&&data.feed_id)||"",hidden:(data&&data.hidden_posts)||[]};
+  const optIn=!!(data&&Array.isArray(data.shown_posts));
+  return {feedId:(data&&data.feed_id)||"",optIn,shown:optIn?data.shown_posts:[],hidden:(data&&data.hidden_posts)||[]};
 }
+/* the posts the News page shows, newest first, given the settings above */
+const igVisiblePosts=(posts,s)=>posts.filter(p=>s.optIn?s.shown.includes(p.id):!s.hidden.includes(p.id));
 /* Accepts the feed ID on its own or the whole feed URL Behold shows (https://feeds.behold.so/<id>). */
 function beholdFeedId(input){
   const s=String(input||"").trim();

@@ -187,12 +187,13 @@ create table if not exists public.committee_roles (
 );
 
 -- Instagram row on the News page: a single row holding the Behold feed ID (behold.so serves
--- the club's latest Instagram posts as JSON) and the post IDs an editor has chosen to hide.
--- Posts show unless listed in hidden_posts, so new posts appear automatically.
+-- the club's latest Instagram posts as JSON) and the post IDs an editor has chosen to show.
+-- Only posts listed in shown_posts appear (042); hidden_posts is the old opt-out list, unused.
 create table if not exists public.instagram_settings (
   id            smallint primary key default 1,
   feed_id       text,
   hidden_posts  text[] not null default '{}',
+  shown_posts   text[] not null default '{}',
   updated_at    timestamptz not null default now(),
   constraint instagram_settings_single_row check (id = 1)
 );

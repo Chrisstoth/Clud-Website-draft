@@ -2330,20 +2330,21 @@ function showWelfarePreview(body){
 
 /* ================= INSTAGRAM =================
    Not a list of items like the other sections: one setting (which Behold feed to read) plus a
-   tick per post. The table stores the posts that are HIDDEN rather than the ones shown, so
-   anything newly posted on Instagram goes on the News page without anyone visiting here. */
+   tick per post. The table stores the posts that are SHOWN (042), so nothing newly posted on
+   Instagram reaches the News page until someone ticks it here -- not every Instagram post suits
+   the website. Until 042 is run, the old opt-out list (hidden_posts) is what the ticks save. */
 const IG_SETUP_HTML=`<ol>
   <li><strong>Make the club's Instagram a professional account</strong> (skip this if it already is). In the Instagram app: <em>Settings → Account type and tools → Switch to professional account</em>, and pick Business or Creator. It's free and followers won't notice any difference.</li>
   <li>Go to <a href="https://behold.so" target="_blank" rel="noopener">behold.so</a> and sign up for a free account.</li>
   <li>Connect <strong>@basildonphoenix_swim</strong>. Behold sends you to Instagram (or Facebook, if the account is linked to a Facebook Page) to sign in with the club's login and approve access.</li>
   <li>Create a feed for that account. When it asks what kind, choose <strong>JSON</strong>, not a widget. The website draws the cards itself so they match the rest of the site.</li>
-  <li>In the feed's settings, set the number of posts as high as the plan allows, so there are still plenty to show if you hide a few.</li>
+  <li>In the feed's settings, set the number of posts as high as the plan allows, so there are more to choose from.</li>
   <li>Copy the feed link (it looks like <code>https://feeds.behold.so/AbC123xyz</code>), paste it in the box below and press <em>Save feed link</em>.</li>
 </ol>
 <p><strong>After that:</strong></p>
 <ul>
-  <li>New posts appear on the News page by themselves. Behold checks Instagram on a schedule, so a new post can take up to about a day to show on the free plan.</li>
-  <li>To keep a post off the website, untick it in the list below. It stays on Instagram; this only changes our site.</li>
+  <li>New posts appear in the list below, but <strong>not</strong> on the website. Behold checks Instagram on a schedule, so a new post can take up to about a day to reach the list on the free plan.</li>
+  <li>Tick <em>Show on website</em> on the posts you want on the News page. Untick one to take it off again. Either way it stays on Instagram; this only changes our site.</li>
   <li>If posts stop updating (for example after the Instagram password changes), sign in to Behold and reconnect the account.</li>
 </ul>`;
 /* ================= MANAGE IMAGES =================
@@ -2600,10 +2601,14 @@ async function showInstagramSection(){
   }
   /* the loads above are async -- if someone clicked another section meanwhile, leave it be */
   if(adminSection!=="instagram")return;
-  let hidden=settings.hidden;
+  /* opt-in once 042 is run: the list saved is the posts shown; before that, the posts hidden */
+  const optIn=settings.optIn,col=optIn?"shown_posts":"hidden_posts";
+  let saved=optIn?settings.shown:settings.hidden;
+  const isShown=id=>optIn?saved.includes(id):!saved.includes(id);
   const feedUrl=settings.feedId?`https://feeds.behold.so/${settings.feedId}`:"";
   main.innerHTML=`<h2>${name}</h2>
-    <div class="admin-note">The News page shows the club's latest Instagram posts as a row of cards, brought in automatically through a free service called Behold. New posts are shown by default; untick any you'd rather keep off the website. Changes publish straight away.</div>
+    <div class="admin-note">The News page can show a row of the club's Instagram posts, brought in through a free service called Behold. Not every Instagram post suits the website, so <strong>nothing goes on the site until you choose it</strong>: tick <em>Show on website</em> on the posts you want. Changes publish straight away.</div>
+    ${optIn?"":`<div class="admin-note">The database hasn't been updated for this yet, so for now every post shows unless it's unticked. The webmaster needs to run <code>supabase/migrations/042_instagram_opt_in.sql</code> in the Supabase SQL Editor. After that, new posts stay off the site until ticked (and the row is empty until someone ticks some).</div>`}
     <details class="ig-setup"${settings.feedId?"":" open"}>
       <summary>How to connect the club's Instagram (one-off setup)</summary>
       <div class="ig-setup-body">${IG_SETUP_HTML}</div>
@@ -2628,7 +2633,7 @@ async function showInstagramSection(){
       if(id)await fetchBeholdPosts(id);
       const {error}=await sb.from("instagram_settings").upsert({id:1,feed_id:id||null});
       if(error)throw new Error(saveErrorMessage(error));
-      toast(id?"Feed saved — Instagram posts are now on the News page":"Instagram row turned off");
+      toast(id?(optIn?"Feed saved — tick the posts you want on the News page":"Feed saved — Instagram posts are now on the News page"):"Instagram row turned off");
       showInstagramSection();
     }catch(err){toast(err.message||"Couldn't save the feed link");btn.disabled=false;}
   });
@@ -2640,7 +2645,7 @@ async function showInstagramSection(){
   catch(e){list.innerHTML=`<p style="color:var(--muted)">Couldn't load the posts from Behold: ${esc(e.message)}. Check the feed link above, or try again later.</p>`;return;}
   if(!posts.length){list.innerHTML=`<p style="color:var(--muted)">Behold hasn't returned any posts yet. If the account was only just connected, give it a little while.</p>`;return;}
   list.innerHTML=`<p class="hint" style="margin-bottom:12px">Newest first. The News page shows the newest ${IG_MAX_POSTS} ticked posts.</p>`+posts.map(p=>{
-    const img=igPostImage(p),badge=igPostBadge(p),day=(p.timestamp||"").slice(0,10),shown=!hidden.includes(p.id);
+    const img=igPostImage(p),badge=igPostBadge(p),day=(p.timestamp||"").slice(0,10),shown=isShown(p.id);
     return `<div class="item-row ig-admin-row${shown?"":" is-hidden"}">
       <div class="ig-admin-post">
         ${img?`<img src="${esc(img)}" alt="" loading="lazy">`:`<span class="ig-admin-noimg"></span>`}
@@ -2659,10 +2664,12 @@ async function showInstagramSection(){
     const id=box.dataset.igPost,show=box.checked,row=box.closest(".ig-admin-row");
     row.classList.toggle("is-hidden",!show);
     queue=queue.then(async()=>{
-      const next=show?hidden.filter(h=>h!==id):[...new Set([...hidden,id])];
-      const {error}=await sb.from("instagram_settings").upsert({id:1,hidden_posts:next});
+      /* opt-in: showing adds to the list; opt-out (pre-042): showing removes from it */
+      const add=optIn?show:!show;
+      const next=add?[...new Set([...saved,id])]:saved.filter(h=>h!==id);
+      const {error}=await sb.from("instagram_settings").upsert({id:1,[col]:next});
       if(error){box.checked=!show;row.classList.toggle("is-hidden",show);return toast(saveErrorMessage(error));}
-      hidden=next;
+      saved=next;
       toast(show?"Showing on the News page":"Hidden from the News page");
     });
   });

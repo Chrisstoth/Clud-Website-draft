@@ -549,9 +549,9 @@ window.addEventListener("resize",()=>["socialsList","compList","leagueList","igL
 
 /* ================= INSTAGRAM ROW (News page) =================
    The club's latest Instagram posts, drawn as our own cards rather than a foreign widget.
-   The feed ID and any hidden posts are set in the members' area (see core.js). Until a feed
-   is set -- or if Behold can't be reached -- the whole row stays hidden, so the page never
-   shows a broken or empty section. */
+   The feed ID and which posts to show are set in the members' area (see core.js). Until a feed
+   is set and at least one post is ticked -- or if Behold can't be reached -- the whole row
+   stays hidden, so the page never shows a broken or empty section. */
 function igCard(p){
   const img=igPostImage(p),caption=igPostCaption(p),badge=igPostBadge(p);
   const day=(p.timestamp||"").slice(0,10);
@@ -567,9 +567,9 @@ async function renderInstagram(){
   const wrap=$("#igWrap");
   if(!wrap)return;
   try{
-    const {feedId,hidden}=await loadInstagramSettings();
-    if(!feedId)return;
-    const posts=(await fetchBeholdPosts(feedId)).filter(p=>!hidden.includes(p.id)).slice(0,IG_MAX_POSTS);
+    const settings=await loadInstagramSettings();
+    if(!settings.feedId||(settings.optIn&&!settings.shown.length))return;
+    const posts=igVisiblePosts(await fetchBeholdPosts(settings.feedId),settings).slice(0,IG_MAX_POSTS);
     if(!posts.length)return;
     $("#igList").innerHTML=posts.map(igCard).join("");
     wrap.hidden=false;
